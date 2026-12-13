@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تحدي السيلفي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;
+font-family:system-ui,sans-serif;background:radial-gradient(circle at top,#34345f,#11111f 65%);color:#fff}
+main{width:min(100%,450px);padding:24px;border-radius:24px;background:#202039;border:1px solid #454568;box-shadow:0 18px 55px #0007;text-align:center}
+.tag{color:#9ff2cf;font-size:12px;letter-spacing:2px;font-weight:800}h1{margin:10px 0;font-size:32px}
+p{color:#d0d0e3;line-height:1.8}.notice{background:#2d2d4b;padding:12px;border-radius:14px;font-size:14px}
+video,canvas{width:100%;aspect-ratio:4/3;object-fit:cover;background:#10101b;border-radius:16px;margin-top:14px}
+canvas{display:none}button{width:100%;border:0;border-radius:14px;padding:14px;margin-top:11px;font-size:16px;font-weight:750;cursor:pointer;background:#a8f0d0;color:#14251f}
+button.secondary{background:#41415f;color:white}button:disabled{opacity:.45;cursor:not-allowed}
+label{display:flex;gap:10px;align-items:flex-start;text-align:right;background:#2d2d4b;padding:12px;border-radius:12px;margin-top:12px;font-size:13px;line-height:1.6}
+label input{margin-top:5px;flex:none}#status{min-height:28px;font-size:14px;color:#b9f5d9}.small{font-size:12px;color:#aaaac3}
+</style>
+</head>
+<body>
+<main>
+ <div class="tag">PHOTO CHALLENGE</div>
+ <h1>📸 تحدي السيلفي</h1>
+ <p>واش تقدر تدير أحسن Selfie؟ جرّب التحدي وخذ صورة زوينة!</p>
+ <div class="notice">الكاميرا كتخدم غير من بعد موافقتك من Chrome. الصورة كتبقى عندك حتى تختار تصورها وترسلها.</div>
+ <video id="video" autoplay playsinline muted></video><canvas id="canvas"></canvas>
+ <button id="start">تشغيل الكاميرا</button>
+ <button id="capture" disabled>التقط صورتي</button>
+ <label><input type="checkbox" id="consent" disabled>
+   <span>أوافق على إرسال هاد الصورة إلى صاحب الموقع عبر البريد الإلكتروني. الإرسال اختياري، ويمكنني عدم الإرسال.</span>
+ </label>
+ <button id="send" disabled>إرسال الصورة</button>
+ <button id="stop" class="secondary" disabled>إيقاف الكاميرا</button>
+ <p id="status" role="status"></p>
+ <p class="small">ما تضغطش على «إرسال الصورة» إلا كنت موافق. تقدر توقف الكاميرا أو تغلق الصفحة فأي وقت.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const video=$('video'),canvas=$('canvas'),start=$('start'),capture=$('capture'),
+consent=$('consent'),send=$('send'),stop=$('stop'),status=$('status');
+let stream=null,photoBlob=null;
+start.onclick=async()=>{
+ try{
+  if(!navigator.mediaDevices?.getUserMedia) throw new Error('الكاميرا كتحتاج HTTPS أو localhost.');
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+  video.srcObject=stream;await video.play();start.disabled=true;capture.disabled=false;stop.disabled=false;
+  status.textContent='الكاميرا خدامة. التقط الصورة ملي تكون واجد.';
+ }catch(e){status.textContent=e.name==='NotAllowedError'?'ما تعطاتش موافقة الكاميرا. تقدر تبدل الإذن من إعدادات Chrome.':e.message;}
+};
+capture.onclick=()=>{
+ if(!stream||!video.videoWidth)return;
+ canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+ canvas.getContext('2d').drawImage(video,0,0);
+ canvas.style.display='block';video.style.display='none';
+ canvas.toBlob(blob=>{photoBlob=blob;consent.disabled=false;send.disabled=!consent.checked;status.textContent='الصورة واجدة. راجعها ووافق إلا بغيتي ترسلها.';},'image/jpeg',.88);
+};
+consent.onchange=()=>send.disabled=!(consent.checked&&photoBlob);
+send.onclick=async()=>{
+ if(!photoBlob||!consent.checked)return;
+ send.disabled=true;status.textContent='كنرسلو الصورة...';
+ try{
+  const dataUrl=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(photoBlob);
+  });
+  const response=await fetch('/api/send-photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:dataUrl,consent:true})});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'ما قدرناش نرسلو الصورة.');
+  status.textContent='توصلنا بطلب الإرسال بنجاح. شكراً على المشاركة!';
+ }catch(e){status.textContent=e.message||'وقع خطأ. حاول من بعد.';send.disabled=false;}
+};
+stop.onclick=()=>{
+ if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
+ video.style.display='block';canvas.style.display='none';start.disabled=false;capture.disabled=true;
+ stop.disabled=true;consent.checked=false;consent.disabled=true;send.disabled=true;photoBlob=null;
+ status.textContent='تسدات الكاميرا.';
+};
+</script>
+</body></html>
